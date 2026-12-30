@@ -116,6 +116,7 @@ object Constants {
     const val APP_POPUP_BACKGROUND = "xposed_apppopupbackground"
     const val APP_POPUP_BLUR_RADIUS = "xposed_apppopupblurradius"
     const val APP_POPUP_BLUR_TINT = "xposed_apppopupblurtint"
+    const val APP_POPUP_DRAWER_BLUR_TINT = "xposed_apppopupdrawerblurtint"
     const val OPTIONS_POPUP_BACKGROUND = "xposed_optionspopupbackground"
     const val OPTIONS_POPUP_BLUR_RADIUS = "xposed_optionspopupblurradius"
     const val OPTIONS_POPUP_BLUR_TINT = "xposed_optionspopupblurtint"

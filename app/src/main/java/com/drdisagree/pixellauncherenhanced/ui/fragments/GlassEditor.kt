@@ -5,6 +5,8 @@ import android.view.View
 import androidx.preference.PreferenceGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.drdisagree.pixellauncherenhanced.R
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_TINT
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_DRAWER_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.GLASS_EDITOR_TARGET
 import com.drdisagree.pixellauncherenhanced.data.config.PrefsHelper
 import com.drdisagree.pixellauncherenhanced.data.config.RPrefs
@@ -65,7 +67,11 @@ class GlassEditor : ControlledPreferenceFragmentCompat() {
     private fun bindSliders(group: PreferenceGroup) {
         for (i in 0 until group.preferenceCount) {
             when (val pref = group.getPreference(i)) {
-                is SliderPreference -> pref.onSlide = { value -> preview?.preview(pref.key, value) }
+                is SliderPreference -> pref.onSlide = { value ->
+                    // Drawer tint previews on the same app-menu preview as home tint
+                    val previewKey = if (pref.key == APP_POPUP_DRAWER_BLUR_TINT) APP_POPUP_BLUR_TINT else pref.key
+                    preview?.preview(previewKey, value)
+                }
                 is PreferenceGroup -> bindSliders(pref)
             }
         }

@@ -12,6 +12,7 @@ import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_DRAWER_THE
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BACKGROUND
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_RADIUS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_TINT
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_DRAWER_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_SEARCH_BAR_ABOVE
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_SEARCH_PILL_ABOVE
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.FORCE_THEMED_ICONS
@@ -197,7 +198,8 @@ object PrefsHelper {
             OPTIONS_POPUP_BACKGROUND -> true
 
             APP_POPUP_BLUR_RADIUS,
-            APP_POPUP_BLUR_TINT -> PanelBackground.supported(getString(APP_POPUP_BACKGROUND)) != PanelBackground.OFF
+            APP_POPUP_BLUR_TINT,
+            APP_POPUP_DRAWER_BLUR_TINT -> PanelBackground.supported(getString(APP_POPUP_BACKGROUND)) != PanelBackground.OFF
 
             OPTIONS_POPUP_BLUR_RADIUS,
             OPTIONS_POPUP_BLUR_TINT -> PanelBackground.supported(getString(OPTIONS_POPUP_BACKGROUND)) != PanelBackground.OFF

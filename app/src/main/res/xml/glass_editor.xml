@@ -1091,7 +1091,18 @@
 
         <com.drdisagree.pixellauncherenhanced.ui.preferences.SliderPreference
             android:key="xposed_apppopupblurtint"
-            android:title="@string/glass_tint_title"
+            android:title="@string/glass_tint_home_title"
+            app:defaultValue="40"
+            app:iconSpaceReserved="false"
+            app:maxVal="100"
+            app:minVal="0"
+            app:showResetButton="true"
+            app:tickInterval="1"
+            app:valueFormat="%" />
+
+        <com.drdisagree.pixellauncherenhanced.ui.preferences.SliderPreference
+            android:key="xposed_apppopupdrawerblurtint"
+            android:title="@string/glass_tint_drawer_title"
             app:defaultValue="40"
             app:iconSpaceReserved="false"
             app:maxVal="100"

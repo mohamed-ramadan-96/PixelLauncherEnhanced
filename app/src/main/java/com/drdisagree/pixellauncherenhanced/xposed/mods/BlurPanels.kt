@@ -59,6 +59,7 @@ import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BACKGROUND
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_RADIUS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_TINT
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_DRAWER_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.BATTERY_SAVER_ENABLED
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_TINT_COLOR
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DRAWER_SEARCH_BACKGROUND
@@ -197,6 +198,7 @@ class BlurPanels(context: Context) : ModPack(context) {
     private var appPopupLiquid = false
     private var appPopupBlurRadius = 0
     private var appPopupBlurTint = 0
+    private var appPopupDrawerBlurTint = 0
     private var appPopupStyle = GlassStyle.DEFAULT
     private var optionsPopupGlass = false
     private var optionsPopupLiquid = false
@@ -305,6 +307,8 @@ class BlurPanels(context: Context) : ModPack(context) {
             appPopupStyle = GlassTarget.APP_POPUP.readStyle(this::getSliderInt, this::getInt)
             appPopupBlurRadius = getSliderInt(APP_POPUP_BLUR_RADIUS, DEFAULT_BLUR)
             appPopupBlurTint = getSliderInt(APP_POPUP_BLUR_TINT, DEFAULT_TINT)
+            // Drawer tint falls back to the home tint until set separately
+            appPopupDrawerBlurTint = getSliderInt(APP_POPUP_DRAWER_BLUR_TINT, appPopupBlurTint)
             val optionsPopupBackground = PanelBackground.supported(getString(OPTIONS_POPUP_BACKGROUND, BACKGROUND_OFF))
             optionsPopupGlass = optionsPopupBackground != BACKGROUND_OFF
             optionsPopupLiquid = optionsPopupBackground == BACKGROUND_LIQUID
@@ -346,6 +350,7 @@ class BlurPanels(context: Context) : ModPack(context) {
             APP_POPUP_BACKGROUND,
             APP_POPUP_BLUR_RADIUS,
             APP_POPUP_BLUR_TINT,
+            APP_POPUP_DRAWER_BLUR_TINT,
             OPTIONS_POPUP_BACKGROUND,
             OPTIONS_POPUP_BLUR_RADIUS,
             OPTIONS_POPUP_BLUR_TINT,
@@ -843,7 +848,14 @@ class BlurPanels(context: Context) : ModPack(context) {
 
     private fun popupGlass(isOptions: Boolean) = if (isOptions) optionsPopupGlass else appPopupGlass
 
-    private fun popupTint(isOptions: Boolean) = if (isOptions) optionsPopupBlurTint else appPopupBlurTint
+    private fun popupInDrawer(popup: View?): Boolean =
+        (popup?.getFieldSilently("originalView") as? View)?.let { IconGlass.isDrawerView(it) } == true
+
+    private fun popupTint(isOptions: Boolean, popup: View? = null): Int = when {
+        isOptions -> optionsPopupBlurTint
+        popupInDrawer(popup) -> appPopupDrawerBlurTint
+        else -> appPopupBlurTint
+    }
 
     private fun View.installPopupItemPanel(popup: View, isOptions: Boolean) {
         val original = background ?: return
@@ -870,7 +882,7 @@ class BlurPanels(context: Context) : ModPack(context) {
             val defaultCorner = 16.dp(this)
             val topCorner = radii?.get(0) ?: gdRadius ?: original.outlineRadius() ?: defaultCorner
             val bottomCorner = radii?.get(4) ?: topCorner
-            val tintPercent = popupTint(isOptions)
+            val tintPercent = popupTint(isOptions, popup)
             val tintColor = color?.let {
                 ColorUtils.setAlphaComponent(it, tintPercent.coerceIn(0, 100) * 255 / 100)
             } ?: tint(tintPercent)
@@ -1118,7 +1130,10 @@ class BlurPanels(context: Context) : ModPack(context) {
         composeCornerDp?.let { it * resources.displayMetrics.density } ?: 28.dp(this)
 
     private fun View.composeTint(popup: View): Int =
-        ColorUtils.setAlphaComponent(composeFill(popup), appPopupBlurTint.coerceIn(0, 100) * 255 / 100)
+        ColorUtils.setAlphaComponent(
+            composeFill(popup),
+            popupTint(isOptions = false, popup = popup).coerceIn(0, 100) * 255 / 100
+        )
 
     private fun View.composeJoin(popup: View): PopupJoin? {
         val corner = minOf(composeCorner(), minOf(width, height) / 2f)
@@ -1133,7 +1148,7 @@ class BlurPanels(context: Context) : ModPack(context) {
         val glass = if (options) optionsPopupGlass else appPopupGlass
         val liquid = if (options) optionsPopupLiquid else appPopupLiquid
         val style = if (options) optionsPopupStyle else appPopupStyle
-        val tintPercent = if (options) optionsPopupBlurTint else appPopupBlurTint
+        val tintPercent = popupTint(options, popup)
         val plain = batterySaver.enabled && (if (options) batterySaver.optionsPopup else batterySaver.appPopup)
         if (!glass || plain || width <= 0 || height <= 0 || !isAttachedToWindow) {
             setRenderEffect(null)
@@ -1222,7 +1237,7 @@ class BlurPanels(context: Context) : ModPack(context) {
             val compose = popup.getExtraFieldSilently(COMPOSE_GLASS) as? View
             val join = (compose?.composeJoin(popup) ?: popup.getExtraFieldSilently(POPUP_JOIN) as? PopupJoin)
                 ?.takeIf { it.panel?.get()?.isAttachedToWindow == true }
-            val tintPercent = popupTint(isOptions)
+            val tintPercent = popupTint(isOptions, popup)
             val tintColor = join?.tint ?: (popup.getFieldSilently("mArrowColor") as? Int)?.let {
                 ColorUtils.setAlphaComponent(it, tintPercent.coerceIn(0, 100) * 255 / 100)
             } ?: tint(tintPercent)

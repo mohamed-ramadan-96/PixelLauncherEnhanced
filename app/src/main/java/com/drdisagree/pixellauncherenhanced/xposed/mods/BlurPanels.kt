@@ -586,6 +586,7 @@ class BlurPanels(context: Context) : ModPack(context) {
 
                 val container = param.args.getOrNull(0) as? ViewGroup ?: return@runAfter
                 if (isAppPopup) popup.startPopupFrost()
+                popup.captureHomePopup(isOptions)
                 val arrow = popup.getFieldSilently("mArrow") as? View
                 arrow?.installPopupArrowPanel(popup, isOptions)
 
@@ -625,14 +626,20 @@ class BlurPanels(context: Context) : ModPack(context) {
             .suppressError()
             .runBefore { param ->
                 val popup = param.thisObject as? ViewGroup ?: return@runBefore
-                if (optionsPopupClass?.isInstance(popup) == true) return@runBefore
-                if (popupContainerClass?.isInstance(popup) == true) popup.startPopupFrost()
+                if (optionsPopupClass?.isInstance(popup) == true) {
+                    popup.captureHomePopup(isOptions = true)
+                    return@runBefore
+                }
+                if (popupContainerClass?.isInstance(popup) == true) {
+                    popup.startPopupFrost()
+                    popup.captureHomePopup(isOptions = false)
+                }
             }
 
         findClass("com.android.launcher3.popup.ArrowPopup", suppressError = true)
             .hookMethod("closeComplete")
             .suppressError()
-            .runAfter { param -> (param.thisObject as? View)?.stopPopupFrost() }
+            .runAfter { param -> (param.thisObject as? View)?.let { it.stopPopupFrost(); it.removeExtraField(HOME_POPUP_CAPTURED) } }
     }
 
     private fun ViewGroup.onWidgetLayout() {
@@ -995,7 +1002,7 @@ class BlurPanels(context: Context) : ModPack(context) {
             liquid = liquid,
             maskKey = join.key,
             maskDrawer = { it.drawPath(join.path, popupJoinMaskPaint) },
-            home = inDrawer,
+            home = true,
             dimColor = if (inDrawer) IconGlass.drawerBackdropTint(this) ?: 0 else 0,
             style = style
         ) ?: return false
@@ -1041,6 +1048,7 @@ class BlurPanels(context: Context) : ModPack(context) {
     }
 
     private fun ViewGroup.installComposeGlass() {
+        captureHomePopup(isOptions = false)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val compose = (0 until childCount).map { getChildAt(it) }
             .firstOrNull { composeViewClass?.isInstance(it) == true } ?: return
@@ -1057,6 +1065,13 @@ class BlurPanels(context: Context) : ModPack(context) {
     }
 
     private fun Dialog.installOptionsGlass() {
+        if (optionsPopupGlass) {
+            val activity = context as? Activity
+            val root = activity?.window?.decorView
+            if (activity != null && root != null) {
+                captureHomeContent(root, activity.packageName, optionsPopupBlurRadius.dp(root))
+            }
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val popupType = optionsDialogPopupClass ?: return
         if (!holdsField(popupType)) return
@@ -1159,7 +1174,7 @@ class BlurPanels(context: Context) : ModPack(context) {
                 (popup.getFieldSilently("originalView") as? View)?.let { IconGlass.isDrawerView(it) } == true
         val own = (if (options) optionsPopupBlurRadius else appPopupBlurRadius).dp(this)
         val blurRadius = if (inDrawer) IconGlass.drawerBlur(this, own) else own
-        val image = WallpaperGlass.viewShader(this, blurRadius, liquid, inDrawer)
+        val image = WallpaperGlass.viewShader(this, blurRadius, liquid, home = true)
         if (image == null) {
             setRenderEffect(null)
             return
@@ -1327,6 +1342,39 @@ class BlurPanels(context: Context) : ModPack(context) {
         return tracker.frost.branch(host)?.also { tracker.parts[this] = it }
     }
 
+    /**
+     * Home popups (app menu and options menu) used to blur only the cached
+     * wallpaper bitmap, so icons/widgets behind the menu never showed in
+     * the glass. Capture the actual home content (workspace incl. icons
+     * and widgets, plus hotseat) the same way the drawer transition does,
+     * so popup glass drawn with home = true shows what is really behind
+     * the menu. The popup itself is not a target, so it cannot appear in
+     * its own backdrop. Falls back to wallpaper-only when capture is
+     * unavailable (live wallpaper, wallpaper bitmap not loaded yet).
+     */
+    private fun ViewGroup.captureHomePopup(isOptions: Boolean) {
+        if (!popupGlass(isOptions)) return
+        if (getExtraFieldSilently(HOME_POPUP_CAPTURED) != null) return
+        val inDrawer = !isOptions &&
+                (getFieldSilently("originalView") as? View)?.let { IconGlass.isDrawerView(it) } == true
+        if (inDrawer) return
+        val root = rootView ?: return
+        setExtraField(HOME_POPUP_CAPTURED, true)
+        val radius = (if (isOptions) optionsPopupBlurRadius else appPopupBlurRadius).dp(this)
+        captureHomeContent(root, context.packageName, radius)
+    }
+
+    private fun captureHomeContent(root: View, packageName: String, radius: Float) {
+        WallpaperGlass.ensureDisplay(root)
+        val targets = listOf("workspace", "hotseat").mapNotNull { name ->
+            root.resources.getIdentifier(name, "id", packageName)
+                .takeIf { it != 0 }
+                ?.let { root.findViewById<View>(it) }
+        }
+        if (targets.isEmpty()) return
+        WallpaperGlass.captureHome(targets, radius)
+    }
+
     private fun ViewGroup.startPopupFrost() {
         if (!appPopupGlass || getExtraFieldSilently(POPUP_FROST) != null) return
         val source = getFieldSilently("originalView") as? View ?: return
@@ -1415,7 +1463,7 @@ class BlurPanels(context: Context) : ModPack(context) {
                 liquid = liquid,
                 style = style,
                 dimColor = if (inDrawer) IconGlass.drawerBackdropTint(this) ?: 0 else 0,
-                home = inDrawer
+                home = true
             )
         ) return
 
@@ -2717,6 +2765,7 @@ class BlurPanels(context: Context) : ModPack(context) {
         private const val PANEL_COLOR = "plePanelColor"
         private const val SEARCH_CORNER = "pleSearchCorner"
         private const val POPUP_FROST = "plePopupFrost"
+        private const val HOME_POPUP_CAPTURED = "pleHomePopupCaptured"
         private const val POPUP_JOIN = "plePopupJoin"
         private const val COMPOSE_GLASS = "pleComposeGlass"
         private const val COMPOSE_POPUP = "pleComposePopup"

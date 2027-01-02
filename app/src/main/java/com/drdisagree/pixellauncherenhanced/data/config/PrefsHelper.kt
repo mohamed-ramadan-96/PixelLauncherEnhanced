@@ -9,6 +9,9 @@ import androidx.preference.PreferenceGroup
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_DRAWER_ICON_LABELS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_DRAWER_LONG_LABELS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_DRAWER_THEMED_ICONS
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BACKGROUND
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BLUR_RADIUS
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BACKGROUND
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_RADIUS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_TINT
@@ -139,7 +142,8 @@ object PrefsHelper {
                 true to DRAWER_SEARCH_BACKGROUND,
                 (isPixelLauncher && !getBoolean(HIDE_AT_A_GLANCE)) to SMARTSPACE_BACKGROUND,
                 true to APP_POPUP_BACKGROUND,
-                true to OPTIONS_POPUP_BACKGROUND
+                true to OPTIONS_POPUP_BACKGROUND,
+                true to APP_INFO_SHEET_BACKGROUND
             ).any { (shown, pref) -> shown && PanelBackground.supported(getString(pref)) != PanelBackground.OFF }
 
             FOLDER_BACKGROUND_OPACITY,
@@ -195,7 +199,8 @@ object PrefsHelper {
             SMARTSPACE_BACKGROUND -> isPixelLauncher && !getBoolean(HIDE_AT_A_GLANCE)
 
             APP_POPUP_BACKGROUND,
-            OPTIONS_POPUP_BACKGROUND -> true
+            OPTIONS_POPUP_BACKGROUND,
+            APP_INFO_SHEET_BACKGROUND -> true
 
             APP_POPUP_BLUR_RADIUS,
             APP_POPUP_BLUR_TINT,
@@ -203,6 +208,12 @@ object PrefsHelper {
 
             OPTIONS_POPUP_BLUR_RADIUS,
             OPTIONS_POPUP_BLUR_TINT -> PanelBackground.supported(getString(OPTIONS_POPUP_BACKGROUND)) != PanelBackground.OFF
+
+            // App info sheet glass defaults to frosted (stock sheet blur is poor)
+            APP_INFO_SHEET_BLUR_RADIUS,
+            APP_INFO_SHEET_BLUR_TINT -> PanelBackground.supported(
+                getString(APP_INFO_SHEET_BACKGROUND) ?: PanelBackground.FROSTED
+            ) != PanelBackground.OFF
 
             UNLOCK_HOME_ANIMATION_SPEED,
             UNLOCK_HOME_ANIMATION_INTENSITY -> getBoolean(UNLOCK_HOME_ANIMATION)
@@ -261,7 +272,10 @@ object PrefsHelper {
 
     fun selectedGlassTarget(): GlassTarget = GlassTarget.forId(getString(GLASS_EDITOR_TARGET)) ?: GlassTarget.ICONS
 
-    private fun glassStyle(target: GlassTarget): String = PanelBackground.supported(getString(target.styleKey))
+    private fun glassStyle(target: GlassTarget): String = PanelBackground.supported(
+        getString(target.styleKey)
+            ?: PanelBackground.FROSTED.takeIf { target == GlassTarget.APP_INFO_SHEET }
+    )
 
     private fun glassActive(target: GlassTarget): Boolean =
         isVisible(target.styleKey) && glassStyle(target) != PanelBackground.OFF

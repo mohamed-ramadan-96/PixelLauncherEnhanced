@@ -56,6 +56,9 @@ import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_PADD
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_RADIUS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_STYLE
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.DOCK_BLUR_TINT
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BACKGROUND
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BLUR_RADIUS
+import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_INFO_SHEET_BLUR_TINT
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BACKGROUND
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_RADIUS
 import com.drdisagree.pixellauncherenhanced.data.common.Constants.APP_POPUP_BLUR_TINT
@@ -205,6 +208,11 @@ class BlurPanels(context: Context) : ModPack(context) {
     private var optionsPopupBlurRadius = 0
     private var optionsPopupBlurTint = 0
     private var optionsPopupStyle = GlassStyle.DEFAULT
+    private var appInfoSheetGlass = false
+    private var appInfoSheetLiquid = false
+    private var appInfoSheetBlurRadius = 0
+    private var appInfoSheetBlurTint = 0
+    private var appInfoSheetStyle = GlassStyle.DEFAULT
     private val popupContainerClass: Class<*>? by lazy {
         findClass("com.android.launcher3.popup.PopupContainer", suppressError = true)
     }
@@ -315,6 +323,15 @@ class BlurPanels(context: Context) : ModPack(context) {
             optionsPopupStyle = GlassTarget.OPTIONS_POPUP.readStyle(this::getSliderInt, this::getInt)
             optionsPopupBlurRadius = getSliderInt(OPTIONS_POPUP_BLUR_RADIUS, DEFAULT_BLUR)
             optionsPopupBlurTint = getSliderInt(OPTIONS_POPUP_BLUR_TINT, DEFAULT_TINT)
+            // App info sheet glass defaults to frosted: the stock sheet blur is poor
+            val appInfoSheetBackground = PanelBackground.supported(
+                getString(APP_INFO_SHEET_BACKGROUND, BACKGROUND_FROSTED)
+            )
+            appInfoSheetGlass = appInfoSheetBackground != BACKGROUND_OFF
+            appInfoSheetLiquid = appInfoSheetBackground == BACKGROUND_LIQUID
+            appInfoSheetStyle = GlassTarget.APP_INFO_SHEET.readStyle(this::getSliderInt, this::getInt)
+            appInfoSheetBlurRadius = getSliderInt(APP_INFO_SHEET_BLUR_RADIUS, DEFAULT_BLUR)
+            appInfoSheetBlurTint = getSliderInt(APP_INFO_SHEET_BLUR_TINT, DEFAULT_TINT)
             batterySaver = BatterySaverHelper.readConfig(this)
         }
 
@@ -354,6 +371,9 @@ class BlurPanels(context: Context) : ModPack(context) {
             OPTIONS_POPUP_BACKGROUND,
             OPTIONS_POPUP_BLUR_RADIUS,
             OPTIONS_POPUP_BLUR_TINT,
+            APP_INFO_SHEET_BACKGROUND,
+            APP_INFO_SHEET_BLUR_RADIUS,
+            APP_INFO_SHEET_BLUR_TINT,
             in PANEL_STYLE_KEYS -> hostSnapshot().forEach { it.post { it.refreshPanelHost() } }
 
             WIDGET_BACKGROUND,
@@ -634,6 +654,17 @@ class BlurPanels(context: Context) : ModPack(context) {
                     popup.startPopupFrost()
                     popup.captureHomePopup(isOptions = false)
                 }
+            }
+
+        // Lunaris app-info bottom sheet (InfoBottomSheet extends
+        // AbstractSlideInView): attachToContainer() installs the stock
+        // blurred background into mBlurredContentBackground, which
+        // dispatchDraw() then draws. Replace it with our glass when enabled.
+        findClass("com.android.launcher3.views.AbstractSlideInView", suppressError = true)
+            .hookMethod("attachToContainer")
+            .suppressError()
+            .runAfter { param ->
+                (param.thisObject as? ViewGroup)?.installAppInfoSheetGlass()
             }
 
         findClass("com.android.launcher3.popup.ArrowPopup", suppressError = true)
@@ -1373,6 +1404,123 @@ class BlurPanels(context: Context) : ModPack(context) {
         }
         if (targets.isEmpty()) return
         WallpaperGlass.captureHome(targets, radius)
+    }
+
+
+    /**
+     * App info sheet glass. Only InfoBottomSheet is touched; other
+     * bottom sheets (widgets, icon picker) keep stock behaviour.
+     * Home-opened sheets blur the captured home content; drawer-opened
+     * sheets blur a FolderFrost snapshot of the apps view, like the
+     * drawer app popup. The stock blurred background installed by
+     * attachToContainer() is replaced, so layers do not stack.
+     */
+    private fun ViewGroup.installAppInfoSheetGlass() {
+        if (javaClass.name != INFO_BOTTOM_SHEET_CLASS) return
+        if (!appInfoSheetGlass) return
+
+        var activity: Context? = context
+        while (activity is ContextWrapper && activity !is Activity) activity = activity.baseContext
+        // Sheet is not added to the container yet at attachToContainer()
+        val root = (activity as? Activity)?.window?.decorView ?: rootView ?: return
+        val apps = activity.getFieldSilently("mAppsView") as? View
+        val inDrawer = apps != null && apps.isShown && apps.alpha > 0.05f
+
+        val radius = appInfoSheetBlurRadius.dp(this)
+        val frost = if (inDrawer && apps != null) {
+            if (root.width <= 0 || root.height <= 0) null else {
+                FolderFrost(this).apply {
+                    maxRadius = radius
+                    backdropRadius = IconGlass.drawerBlur(this@installAppInfoSheetGlass, radius)
+                    backdropTint = IconGlass.drawerBackdropTint(this@installAppInfoSheetGlass) ?: 0
+                    liquid = appInfoSheetLiquid
+                    style = appInfoSheetStyle
+                    home = true
+                    start(listOf(apps), root.width, root.height)
+                }
+            }
+        } else {
+            captureHomeContent(root, context.packageName, radius)
+            null
+        }
+
+        val stock = getFieldSilently("mContentBackground") as? Drawable
+        val baseColor = stock?.blendedFill()
+        setFieldSilently("mBlurredContentBackground", AppInfoSheetDrawable(this, frost, baseColor))
+        hosts.add(this)
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) {
+                frost?.stop()
+                removeOnAttachStateChangeListener(this)
+            }
+        })
+        invalidate()
+    }
+
+    private inner class AppInfoSheetDrawable(
+        private val sheet: ViewGroup,
+        private val frost: FolderFrost?,
+        private val baseColor: Int?
+    ) : Drawable() {
+        private val rectF = RectF()
+        private val clipPath = Path()
+        private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun draw(canvas: Canvas) {
+            if (!appInfoSheetGlass || bounds.isEmpty) return
+            val corner = 28.dp(sheet)
+            rectF.set(bounds)
+            // Sheet is full-width with rounded top corners only
+            val radii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
+            val tintColor = baseColor?.let {
+                ColorUtils.setAlphaComponent(
+                    it, appInfoSheetBlurTint.coerceIn(0, 100) * 255 / 100
+                )
+            } ?: sheet.tint(appInfoSheetBlurTint)
+            val radius = appInfoSheetBlurRadius.dp(sheet)
+
+            if (frost != null) {
+                clipPath.reset()
+                clipPath.addRoundRect(rectF, radii, Path.Direction.CW)
+                frost.progress = 1f
+                frost.draw(canvas, clipPath, bounds, corner)
+                if (Color.alpha(tintColor) != 0) {
+                    tintPaint.color = tintColor
+                    canvas.drawPath(clipPath, tintPaint)
+                }
+                frost.drawOutline(canvas, clipPath, bounds, corner)
+                return
+            }
+
+            val drawn = WallpaperGlass.draw(
+                host = sheet,
+                canvas = canvas,
+                rect = rectF,
+                corner = corner,
+                bottomCorner = 0f,
+                blurRadius = radius,
+                tintColor = tintColor,
+                liquid = appInfoSheetLiquid,
+                style = appInfoSheetStyle,
+                home = true,
+                cornerRadii = radii
+            )
+            if (!drawn) {
+                // Wallpaper capture unavailable: clean tinted surface
+                tintPaint.color = ColorUtils.setAlphaComponent(
+                    tintColor, maxOf(Color.alpha(tintColor), 230)
+                )
+                clipPath.reset()
+                clipPath.addRoundRect(rectF, radii, Path.Direction.CW)
+                canvas.drawPath(clipPath, tintPaint)
+            }
+        }
+
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     private fun ViewGroup.startPopupFrost() {
@@ -2786,6 +2934,8 @@ class BlurPanels(context: Context) : ModPack(context) {
         private const val DEFAULT_DOCK_MARGIN = 12
         private val LAYERED_CONTAINERS = listOf(".Workspace", ".Hotseat", ".ShortcutAndWidgetContainer")
         private const val BACKGROUND_OFF = "off"
+        private const val BACKGROUND_FROSTED = "frosted"
+        private const val INFO_BOTTOM_SHEET_CLASS = "com.android.launcher3.customization.InfoBottomSheet"
         private const val BACKGROUND_LIQUID = "liquid"
         private const val TINT_FOLDER = "folder"
         private const val TINT_WIDGET = "widget"
@@ -2803,7 +2953,8 @@ class BlurPanels(context: Context) : ModPack(context) {
             GlassTarget.DRAWER_SEARCH,
             GlassTarget.SMARTSPACE,
             GlassTarget.APP_POPUP,
-            GlassTarget.OPTIONS_POPUP
+            GlassTarget.OPTIONS_POPUP,
+            GlassTarget.APP_INFO_SHEET
         ).flatMap { it.styleKeys }
     }
 }

@@ -215,7 +215,10 @@ class GlassPreviewView @JvmOverloads constructor(
         bitmapRect.set(0f, 0f, wallpaper.width.toFloat(), wallpaper.height.toFloat())
         canvas.drawBitmap(wallpaper, null, wallpaperRect, wallpaperPaint)
 
-        val mode = PanelBackground.supported(RPrefs.getString(target.styleKey))
+        val mode = PanelBackground.supported(
+            RPrefs.getString(target.styleKey)
+                ?: PanelBackground.FROSTED.takeIf { target == GlassTarget.APP_INFO_SHEET }
+        )
         val style = target.readStyle(this::slider, RPrefs::getInt)
         val blur = slider(target.blurKey, DEFAULT_BLUR) * density
         val tint = slider(target.tintKey, DEFAULT_TINT)
@@ -285,7 +288,7 @@ class GlassPreviewView @JvmOverloads constructor(
                 listOf(Element(RectF(dp(16f), centerY - height / 2f, width - dp(16f), centerY + height / 2f), dp(24f)))
             }
 
-            GlassTarget.APP_POPUP, GlassTarget.OPTIONS_POPUP -> {
+            GlassTarget.APP_POPUP, GlassTarget.OPTIONS_POPUP, GlassTarget.APP_INFO_SHEET -> {
                 val rowWidth = dp(200f)
                 val rowHeight = dp(44f)
                 val gap = dp(3f)
@@ -465,7 +468,7 @@ class GlassPreviewView @JvmOverloads constructor(
                 )
             }
 
-            GlassTarget.APP_POPUP, GlassTarget.OPTIONS_POPUP -> {
+            GlassTarget.APP_POPUP, GlassTarget.OPTIONS_POPUP, GlassTarget.APP_INFO_SHEET -> {
                 val size = dp(20f)
                 val left = rect.left + dp(16f)
                 val icon = monoGlyphs.getOrNull(element.index)

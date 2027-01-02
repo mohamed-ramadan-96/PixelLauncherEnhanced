@@ -237,6 +237,7 @@
     <string name="section_popups_title">Popups</string>
     <string name="app_popup_background_title">App menu background</string>
     <string name="options_popup_background_title">Home options menu background</string>
+    <string name="app_info_sheet_background_title">App info sheet background</string>
     <string name="smart_drawer_title">Smart app grouping</string>
     <string name="smart_drawer_desc">Group apps by category in the app drawer</string>
     <string name="smart_drawer_groups_category">App groups</string>
@@ -651,6 +652,7 @@
     <string name="glass_target_drawer_search">App search bar</string>
     <string name="glass_target_smartspace">At A Glance</string>
     <string name="glass_target_app_popup">App menu</string>
+    <string name="glass_target_app_info_sheet">App info sheet</string>
     <string name="glass_target_options_popup">Home options menu</string>
     <string name="icon_background_desc">Works with static wallpapers only</string>
     <string name="panel_background_off">Off</string>
